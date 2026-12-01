@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Murdoku Notebook</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;
+--bg:#f6f3ec;--card:#fffdf8;--ink:#222;--mute:#8a8578;--line:#cfc9bb;--wall:#1d1d1d;--acc:#b3261e;--accbg:#f9e3e1;--strike:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#16150f;--card:#201f17;--ink:#eee9db;--mute:#8d8878;--line:#4a4739;--wall:#f0ead8;--acc:#ff8a80;--accbg:#4a2421;--strike:#ff8a80}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;padding:12px;user-select:none;-webkit-user-select:none}
+h1{font-size:20px;margin:0 0 8px;letter-spacing:.5px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+button{font:inherit;font-size:14px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px}
+button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+button:disabled{opacity:.4}
+#wrap{overflow-x:auto;padding:4px 0}
+#grid{display:grid;margin:0 auto;width:max-content;background:var(--card);touch-action:manipulation}
+.c{position:relative;width:var(--cs);height:var(--cs);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.pm{position:absolute;inset:2px;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;line-height:1;color:var(--ink);gap:0 .15em;font-weight:bold;font-family:Georgia,serif}.dim{opacity:.2}
+.fin{width:78%;height:78%;border:2.5px solid var(--acc);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:calc(var(--cs)*.5);font-weight:bold;color:var(--acc);background:var(--accbg);z-index:2}
+.big{font-size:calc(var(--cs)*.6);z-index:2}
+.xx{font-size:calc(var(--cs)*.7);color:var(--mute);z-index:2}
+.rs::before,.cs::after{content:"";position:absolute;background:var(--strike);opacity:.7;z-index:3;pointer-events:none}
+.rs::before{left:0;right:0;top:50%;height:2px}
+.cs::after{top:0;bottom:0;left:50%;width:2px}
+#pal button{min-width:40px;font-weight:bold}
+#pal button.done{text-decoration:line-through;opacity:.45}
+.hint{font-size:12px;color:var(--mute);margin:4px 0}
+.sz{display:flex;align-items:center;gap:6px}
+</style></head><body>
+<h1>🔍 Murdoku Notebook</h1>
+<div class="row sz">People (incl. victim V) <button id="m">−</button><b id="sz"></b><button id="p">+</button>
+<button id="undo">↶ Undo</button><button id="reset">Clear all</button></div>
+<div class="row" id="modes"></div>
+<div class="row" id="pal"></div>
+<div class="hint" id="hint"></div>
+<div id="wrap"><div id="grid"></div></div>
+<script>
+const L="ABCDEFGHIJKL";const P=n=>L.slice(0,n-1)+"V";
+const MODES=[["border","▦ Borders"],["pencil","✎ Pencil"],["lock","◯ Lock in"],["block","✕ Block"],["erase","⌫ Erase"]];
+const HINTS={border:"Tap near the edge between two squares to add or remove a wall.",pencil:"Pick a letter, tap squares to note possible spots.",lock:"Pick a letter, tap a square to lock it. Tap it again to unlock.",victim:"Tap a square to mark the victim.",block:"Tap a square to mark it impossible.",erase:"Tap a square to wipe it clean."};
+let mode="border",sel="A",hist=[],S;
+function fresh(n){return{n,R:Array(n*n).fill(0),B:Array(n*n).fill(0),c:Array.from({length:n*n},()=>({p:[],f:"",v:0,x:0}))}}
+function save(){try{localStorage.setItem("murdoku2",JSON.stringify(S))}catch(e){}}
+try{const t=localStorage.getItem("murdoku2");S=t?JSON.parse(t):fresh(9)}catch(e){S=fresh(9)}
+if(!S||!S.n)S=fresh(9);
+function push(){hist.push(JSON.stringify(S));if(hist.length>100)hist.shift()}
+function resize(n){if(n<3||n>12)return;push();const o=S,N=fresh(n),m=Math.min(o.n,n);
+ for(let r=0;r<m;r++)for(let c=0;c<m;c++){const a=r*o.n+c,b=r*n+c;N.R[b]=o.R[a];N.B[b]=o.B[a];N.c[b]=o.c[a]}
+ S=N;const ps=P(n);N.c.forEach(x=>{if(x.f&&!ps.includes(x.f))x.f="";x.p=x.p.filter(q=>ps.includes(q))});if(!ps.includes(sel))sel="A";render()}
+function fs(k){return k<2?.72:k<3?.46:k<5?.38:k<7?.3:k<10?.24:.2}
+function locked(l){return S.c.findIndex(x=>x.f===l)}
+function conflict(l,r,c){for(let i=0;i<S.n;i++){if(S.c[r*S.n+i].f===l||S.c[i*S.n+c].f===l)return true}return false}
+function tap(r,c,ev,el){const n=S.n,i=r*n+c,cell=S.c[i];
+ if(mode==="border"){const b=el.getBoundingClientRect(),x=(ev.clientX-b.left)/b.width,y=(ev.clientY-b.top)/b.height;
+  const d=[[x,"L"],[1-x,"R"],[y,"T"],[1-y,"B"]].sort((a,b)=>a[0]-b[0])[0][1];
+  let arr,idx;if(d==="R"&&c<n-1){arr="R";idx=i}else if(d==="L"&&c>0){arr="R";idx=i-1}
+  else if(d==="B"&&r<n-1){arr="B";idx=i}else if(d==="T"&&r>0){arr="B";idx=i-n}else return;
+  push();S[arr][idx]^=1}
+ else if(mode==="pencil"){if(cell.f||cell.x||conflict(sel,r,c))return;push();const k=cell.p.indexOf(sel);k<0?cell.p.push(sel):cell.p.splice(k,1);cell.p.sort()}
+ else if(mode==="lock"){push();
+  if(cell.f===sel){cell.f=""}
+  else{const o=locked(sel);if(o>=0)S.c[o].f="";
+   cell.f=sel;cell.p=[];cell.x=0;
+   }}
+ else if(mode==="victim"){push();const had=cell.v;S.c.forEach(x=>x.v=0);cell.v=had?0:1}
+ else if(mode==="block"){if(cell.f)return;push();cell.x^=1;cell.p=[]}
+ else if(mode==="erase"){push();cell.p=[];cell.f="";cell.v=0;cell.x=0}
+ render()}
+function render(){const n=S.n,g=document.getElementById("grid");
+ g.style.gridTemplateColumns=`repeat(${n},var(--cs))`;
+ g.style.setProperty("--cs",`min(58px,${(100/n).toFixed(2)}vw - ${(24/n).toFixed(2)}px)`);
+ const rowS=Array(n).fill(0),colS=Array(n).fill(0);
+ S.c.forEach((x,i)=>{if(x.f){rowS[Math.floor(i/n)]=1;colS[i%n]=1}});
+ g.innerHTML="";
+ for(let r=0;r<n;r++)for(let c=0;c<n;c++){const i=r*n+c,x=S.c[i],d=document.createElement("div");
+  d.className="c"+(rowS[r]?" rs":"")+(colS[c]?" cs":"");
+  const W=(on)=>on?"3px":"1px";
+  d.style.borderWidth=[W(r===0||S.B[i-n]),W(c===n-1||S.R[i]),W(r===n-1||S.B[i]),W(c===0||S.R[i-1])].join(" ");
+  d.style.borderColor=[r===0||S.B[i-n],c===n-1||S.R[i],r===n-1||S.B[i],c===0||S.R[i-1]].map(v=>v?"var(--wall)":"var(--line)").join(" ");
+  let h="";
+  if(x.f)h=`<div class="fin">${x.f}</div>`;
+  else if(x.x)h=`<span class="xx">✕</span>`;
+  else if(x.p.length)h=`<div class="pm" style="font-size:calc(var(--cs)*${fs(x.p.length)})">${x.p.map(q=>`<span${locked(q)>=0?' class="dim"':''}>${q}</span>`).join("")}</div>`;
+  if(x.v)h+=`<span class="big" style="position:absolute;${x.f?"top:-2px;right:0;font-size:calc(var(--cs)*.32)":""}">☠</span>`;
+  d.innerHTML=h;d.addEventListener("click",e=>tap(r,c,e,d));g.appendChild(d)}
+ document.getElementById("sz").textContent=n;
+ document.getElementById("undo").disabled=!hist.length;
+ const pal=document.getElementById("pal");pal.innerHTML="";
+ const ps=P(n);for(let k=0;k<n;k++){const l=ps[k],b=document.createElement("button");b.textContent=l;
+  if(l===sel)b.classList.add("on");if(locked(l)>=0)b.classList.add("done");
+  b.onclick=()=>{sel=l;render()};pal.appendChild(b)}
+ pal.style.display=(mode==="pencil"||mode==="lock")?"flex":"none";
+ document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on",b.dataset.m===mode));
+ document.getElementById("hint").textContent=HINTS[mode];save()}
+const M=document.getElementById("modes");
+MODES.forEach(([k,t])=>{const b=document.createElement("button");b.textContent=t;b.dataset.m=k;b.onclick=()=>{mode=k;render()};M.appendChild(b)});
+document.getElementById("m").onclick=()=>resize(S.n-1);
+document.getElementById("p").onclick=()=>resize(S.n+1);
+document.getElementById("undo").onclick=()=>{if(hist.length){S=JSON.parse(hist.pop());render()}};
+let rt;document.getElementById("reset").onclick=function(){const b=this;if(b.dataset.arm){clearTimeout(rt);delete b.dataset.arm;b.textContent="Clear all";b.classList.remove("on");push();S=fresh(S.n);render()}else{b.dataset.arm=1;b.textContent="Tap again to clear";b.classList.add("on");rt=setTimeout(()=>{delete b.dataset.arm;b.textContent="Clear all";b.classList.remove("on")},3000)}};
+render();
+</script></body></html>
